@@ -52,7 +52,7 @@ summarize_quarters <- function(dat){
 summarize_providers <- function(dat){
   # summarize by provider: total reimbursements in data time period (01/01/2018, or beginning of service, to 11/12/2025)
   # and average claim cost (total reimbursements divided by total number of claims)
-  by_provider <- service %>% 
+  by_provider <- dat %>% 
     group_by(provider_name) %>%
     summarize(total_reimbursements = sum(reimbursement),
               avg_claim_cost = sum(reimbursement) / sum(n_claims)) %>%
