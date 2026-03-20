@@ -1,0 +1,76 @@
+---
+title: "14 Medicaid services: Providers analysis"
+output: html_document
+date: "2026-03-19"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+library(tidyverse)
+library(readxl)
+library(snakecase)
+setwd("/Users/alyssachen/Desktop/Projects/mn-reformer/social services fraud/provider-payments-14-medicaid-services")
+```
+
+## Provider payments
+
+Data notes from Department of Human Services: 
+
+* Data includes 11 of 14 high-risk Medicaid services. 
+* Data was pulled 12/09/2025. The data includes paid FFS and managed care claims with dates of service between 01/01/2018-11/12/2025. Note that recuperative care and housing stabilization services were not provided prior to 01/01/2025 and 01/01/2020, respectively.
+* Data may be incomplete for services that took place between 08/01/2025 and 11/12/2025, due to claims lag.
+* Claims summaries are censored, i.e. set to "NA" if: A provider billed services for fewer than 5 individuals or fewer than 3 insurers (fee-for-service included) paid for the services within a quarter.
+* Records for a Federally Qualified Health Center (FQHC) on the "Peer recovery" worksheet as well as records for an Indian Health Services (IHS) provider on the "Nonemergency med transport svcs" worksheet were removed from the deliverable because the reimbursement amounts reported were zero dollars. FQHC and IHS providers receive payments under non-standard reimbursement methodologies.
+
+```{r}
+process_dat <- function(dat){
+  colnames(dat) <- c("year","quarter","provider_name","provider_address","provider_city","provider_state","provider_zip","reimbursement","n_claims")
+  
+  # remove NA; make numeric columns numeric
+  n_rows_dropped <- dim(dat)[1] - dim(dat %>% 
+    filter(reimbursement != "NA", n_claims != "NA"))[1]
+  print(paste(n_rows_dropped,"out of", dim(dat)[1], "rows had NAs and were dropped.") ) 
+  
+  dat <- dat %>% 
+    filter(reimbursement != "NA", n_claims != "NA") %>%
+    mutate(reimbursement = as.numeric(reimbursement),
+           n_claims = as.numeric(n_claims))
+  return(dat)
+}
+
+summarize_quarters <- function(dat){
+  by_quarter <- dat %>% 
+    mutate(year_quarter = paste(year,quarter)) %>% 
+    group_by(year_quarter) %>%
+    summarize(reimbursement = sum(reimbursement),
+              claims = sum(n_claims),
+              providers = n_distinct(provider_name)) %>% 
+    filter(!(year_quarter %in% c("2025 Q3","2025 Q4") )) # remove due to data incompleteness
+  return(by_quarter)
+}
+
+summarize_providers <- function(dat){
+  # summarize by provider: total reimbursements in data time period (01/01/2018, or beginning of service, to 11/12/2025)
+  # and average claim cost (total reimbursements divided by total number of claims)
+  by_provider <- service %>% 
+    group_by(provider_name) %>%
+    summarize(total_reimbursements = sum(reimbursement),
+              avg_claim_cost = sum(reimbursement) / sum(n_claims)) %>%
+    arrange(desc(total_reimbursements)) 
+  return(by_provider)
+}
+
+sheets <- excel_sheets("data/provider_payments.xlsx")[1:11]
+
+for (service_name in sheets) {
+  print(paste("Processing",service_name))
+  service_dat <- read_xlsx("data/provider_payments.xlsx", sheet = service_name)
+  service_dat <- process_dat(service_dat)
+  write_csv(summarize_quarters(service_dat),paste("output/", to_snake_case(service_name), "_by_quarter.csv", sep="") )
+  write_csv(summarize_providers(service_dat),paste("output/", to_snake_case(service_name), "_by_provider.csv", sep="") )
+}
+
+```
+
+
+
