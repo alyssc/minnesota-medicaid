@@ -12,15 +12,24 @@ library(snakecase)
 setwd("/Users/alyssachen/Desktop/Projects/mn-reformer/social services fraud/provider-payments-14-medicaid-services")
 ```
 
-## Provider payments
+## Quarterly payments
 
 Data notes from Department of Human Services: 
 
-* Data includes 11 of 14 high-risk Medicaid services. 
-* Data was pulled 12/09/2025. The data includes paid FFS and managed care claims with dates of service between 01/01/2018-11/12/2025. Note that recuperative care and housing stabilization services were not provided prior to 01/01/2025 and 01/01/2020, respectively.
-* Data may be incomplete for services that took place between 08/01/2025 and 11/12/2025, due to claims lag.
-* Claims summaries are censored, i.e. set to "NA" if: A provider billed services for fewer than 5 individuals or fewer than 3 insurers (fee-for-service included) paid for the services within a quarter.
-* Records for a Federally Qualified Health Center (FQHC) on the "Peer recovery" worksheet as well as records for an Indian Health Services (IHS) provider on the "Nonemergency med transport svcs" worksheet were removed from the deliverable because the reimbursement amounts reported were zero dollars. FQHC and IHS providers receive payments under non-standard reimbursement methodologies.
+Claims data extracted 3/13/2026.
+
+* This summary includes paid Fee-for-service (FFS) and managed care claims with dates of service between 01/01/2018-12/31/2025.
+                  Note-- 
+	The Recuperative Care program is new as of 01/01/2025.
+	The Housing Stabilization Services program ran between the summer of 2020 and October 2025.
+	The Integrated Community Supports program is new as of 01/01/2021.
+* Data is aggregated by calendar year, quarter and provider location.
+* Data may be incomplete due to claims lag; data is not considered complete until 6 months after the period of interest. 
+* Reimbursement amounts were used to calculate 'Total reimbursement amount'.
+* 'Total reimbursement amount' is censored, i.e. set to NA, when fewer than 3 insurers (the State included) paid for services.
+* 'Total number of claims' is censored, i.e. set to NA, if they have values between 1 and 4.
+* This report contains records with zero 'Total reimbursement amount' reported. Several reasons why a provider’s claim has a zero-reimbursement amount include, 3rd party liability, spenddown, or non-standard reimbursement methodologies.
+
 
 ```{r}
 process_dat <- function(dat){
@@ -60,15 +69,37 @@ summarize_providers <- function(dat){
   return(by_provider)
 }
 
-sheets <- excel_sheets("data/provider_payments.xlsx")[1:11]
+sheets <- excel_sheets("data/provider_payments_14_services.xlsx")[2:15]
+all_services <- data.frame(matrix(nrow=0,ncol=4))
+colnames(all_services) <- c("year_quarter","reimbursement","claims","providers")
 
 for (service_name in sheets) {
   print(paste("Processing",service_name))
-  service_dat <- read_xlsx("data/provider_payments.xlsx", sheet = service_name)
+  
+  service_dat <- read_xlsx("data/provider_payments_14_services.xlsx", sheet = service_name)
   service_dat <- process_dat(service_dat)
-  write_csv(summarize_quarters(service_dat),paste("output/", to_snake_case(service_name), "_by_quarter.csv", sep="") )
-  write_csv(summarize_providers(service_dat),paste("output/", to_snake_case(service_name), "_by_provider.csv", sep="") )
+  service_snake <- to_snake_case(service_name)
+  
+  assign(paste(service_snake),summarize_quarters(service_dat))
+  all_services <- merge(x = all_services, y = get(service_snake), 
+      by = "year_quarter", 
+      all = TRUE, 
+      suffixes = c("", paste("_",service_snake,sep=""))  )
+  
+  write_csv(summarize_quarters(service_dat),paste("output/", service_snake, "_by_quarter.csv", sep="") )
+  write_csv(summarize_providers(service_dat),paste("output/", service_snake, "_by_provider.csv", sep="") )
 }
+
+# drop empty stand-in columns
+all_services <- all_services %>%
+  dplyr::select(!c(reimbursement,claims,providers)) 
+
+# reorder columns
+all_services <- all_services %>%
+  dplyr::select(order(colnames(all_services)) ) %>% 
+  dplyr::relocate(year_quarter)
+
+write_csv(all_services, "output/all_services_by_quarter.csv")
 
 ```
 
